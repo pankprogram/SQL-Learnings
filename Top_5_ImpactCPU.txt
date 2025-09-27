@@ -1,0 +1,81 @@
+--- Top 5 by Impact CPU
+SELECT
+        RANK(ImpactCPU) AS CPURank
+        ,
+        --CAST(a.CollectTimeStamp AS DATE) AS logdate
+        a.UserName
+                ,a.querytext
+        ,a.sessionid
+        ,a.QueryId
+        /*,a.querytext*/
+        --,a.expandacctstring
+        --,a.appid
+        
+--a.clientid
+        ,a.MaxAmpCPUTime * (HASHAMP()+1)  /*no. of Amps*/ AS ImpactCPU
+        , a.AMPCPUTime AS SumCPU
+        
+         ,       CAST (100 - ((AmpCPUTime / (hashamp () + 1)) * 100 / NULLIFZERO (MaxAMPCPUTime)) AS INTEGER) CPUSkew
+     /*CASE WHEN AMPCPUTime < 1
+     OR(AMPCPUTime /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpCPUTime/(AMPCPUTime /  (HASHAMP()+1))
+     END(DEC(8,2)) AS CPUSKW */ 
+     
+        ,
+      CAST (100 - ((TotalIOCount / (hashamp () + 1)) * 100 / NULLIFZERO (MaxAMPIO) ) AS INTEGER) IOSkew
+     
+     /*CASE WHEN AMPCPUTime < 1
+     OR(TotalIOCount /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpIO/(TotalIOCount /  (HASHAMP()+1))
+     END(DEC(8,2)) AS IOSKW */
+        
+,((firstresptime-firststeptime) DAY(4) TO SECOND) AS QryRespTime
+  --      , NumofActiveAmps
+    --    , NumResultRows
+        , 
+a.TotalIOCount AS SumIO
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR(AMPCPUTime /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpCPUTime/(AMPCPUTime /  (HASHAMP()+1))
+     END(DEC(8,2)) AS CPUSKW
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR(TotalIOCount /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpIO/(TotalIOCount /  (HASHAMP()+1))
+     END(DEC(8,2)) AS IOSKW
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR TotalIOCount = 0 THEN 0
+     ELSE (a.AMPCPUTime *1000)/a.TotalIOCount END AS PJI
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR AMPCPUTime = 0 THEN 0
+     ELSE a.TotalIOCount/(a.AMPCPUTime *1000) END AS UII
+      --  ,a.acctstring
+        ,a.Starttime
+--        ,a.defaultdatabase
+        ,a.SpoolUsage
+  --      ,a.Statementtype
+
+      
+FROM dbc.DBQLogTbl  a
+  /*LEFT OUTER JOIN (SELECT Procid, Queryid,  SUBSTR(sqltextinfo,1,1500) AS QryText 
+                        FROM  dbc.DBQLSQLTbl  s
+                        --WHERE 
+                        --logdate BETWEEN '2015-11-16' AND '2016-01-19' AND sqlrowno = 1
+                    --    UNION  ALL     
+                 --SELECT Procid, Queryid,  SUBSTR(sqltextinfo,1,15000) AS QryText 
+                   --     FROM  dbc.DBQLSQLTbl   s
+                        --WHERE logdate BETWEEN '2015-11-16' AND '2016-01-19'  AND sqlrowno = 1                              
+                              ) AS s
+         ON  s.ProcID   = a.ProcID
+        AND  s.QueryID  = a.QueryID
+--        AND  s.logdate  = a.logdate           */                                           
+
+     
+WHERE 
+   extract( hour from collecttimestamp)=7
+--a.logdate BETWEEN (DATE-90)  AND  DATE
+--and username='ESRA_SSAS_LV_NCE'
+     QUALIFY CPURank <= 5;

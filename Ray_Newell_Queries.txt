@@ -1,0 +1,616 @@
+create Macro  PDCRINFO.MWD_Class_AWT_Rpt 
+as
+(
+Locking Row for Access
+Select
+         dt1.Logdate
+        ,dt1.YY
+        ,dt1.MM
+        ,dt1.DD
+        ,dt1.LogTime
+        ,dt1.HH
+        ,dt1.MI
+        ,dt1.NodeID
+        ,dt1.VPROC
+        ,dt1.AWTS
+        ,dt1.MSGWORKNEW
+        ,dt1.MSGWORKONE
+        ,dt1.MSGWORKABORT
+        ,dt1.MSGWORKCONTROL
+From
+(select
+LogDate
+,extract (year from LogDate)    as YY
+,extract (month from LogDate)   as MM
+,extract (day from LogDate)     as DD
+,LogTime
+,extract (hour from LogTime)    as HH
+,extract (minute from LogTime)  as MI
+,vproc                          as VPROC
+,NodeID                         as NODEID
+,max(awt_total)                 as AWTS
+,max(AWTworknew)                as MSGWORKNEW
+,max(AWTworkone)                as MSGWORKONE
+,max(AWTworkabort)              as MSGWORKABORT
+,max(AWTworkctl)                as MSGWORKCONTROL
+from PDCRHiga.ResUsageSAWT
+group by 1,2,3,4,5,6,7,8,9)  dt1
+order by 2,3,4,5,6;)
+
+Replace  macro PDCRINFO.MWD_Class_LongRunningQrys_Rpt  
+/*  Example:  exec  PDCRINFO.LongRunningQrys_Rpt  */
+as
+(
+SELECT a.ProcId
+     , a.QueryId
+     , a.SessionID 
+     ,  a.UserName
+     , a.LogDate  as QryDt
+     , EXTRACT (HOUR FROM a.StartTime)  as QryHr
+     , ((a.FirstRespTime - a.StartTime)  DAY(4) TO SECOND) as QryRunTm
+     ,(extract(day From FirstRespTime) * 86400 + 
+       extract(hour From FirstRespTime) * 3600 + 
+       extract(minute From FirstRespTime) *60 + 
+       extract(second From FirstRespTime) - 
+       extract(day From starttime) * 86400 - 
+       extract(hour From starttime) * 3600 - 
+       extract(minute From starttime) *60 - 
+       extract(second From starttime) )  As QryClockRunTm
+     ,queryband      
+     ,(CASE 
+       When QueryText Like '%BAM01%' Then 'BAM01'
+       When QueryText Like '%BAM02%' Then 'BAM02'
+       When QueryText Like '%BAM03%' Then 'BAM03'
+       When QueryText Like '%BAM04%' Then 'BAM04'
+       When QueryText Like '%BAM05%' Then 'BAM05'
+       When QueryText Like '%Tact01%' Then 'Tact01'
+       When QueryText Like '%Tact02%' Then 'Tact02'
+       When QueryText Like '%Tact03%' Then 'Tact03'
+       When QueryText Like '%Tact04%' Then 'Tact04'
+       When QueryText Like '%Tact05%' Then 'Tact05'
+       When QueryText Like '%Tact06%' Then 'Tact06'
+       When QueryText Like '%Tact07%' Then 'Tact07'
+       When QueryText Like '%Tact08%' Then 'Tact08'
+       When QueryText Like '%Tact09%' Then 'Tact09'
+       When QueryText Like '%Tact10%' Then 'Tact10'
+       When QueryText Like '%Tact11%' Then 'Tact11'
+       When QueryText Like '%Tact12%' Then 'Tact12'
+       When QueryText Like '%DSS10%' Then 'DSS10'
+       When QueryText Like '%DSS11%' Then 'DSS11'
+       When QueryText Like '%DSS12%' Then 'DSS12'
+       When QueryText Like '%DSS13%' Then 'DSS13'
+       When QueryText Like '%DSS14%' Then 'DSS14'
+       When QueryText Like '%DSS15%' Then 'DSS15'
+       When QueryText Like '%DSS16%' Then 'DSS16'
+       When QueryText Like '%DSS17%' Then 'DSS17'
+       When QueryText Like '%DSS18%' Then 'DSS18'
+       When QueryText Like '%DSS19%' Then 'DSS19'
+       When QueryText Like '%DSS1%' Then 'DSS01'
+       When QueryText Like '%DSS20%' Then 'DSS20'
+       When QueryText Like '%DSS21%' Then 'DSS21'
+       When QueryText Like '%DSS22%' Then 'DSS22'
+       When QueryText Like '%DSS23%' Then 'DSS23'
+       When QueryText Like '%DSS24%' Then 'DSS24'
+       When QueryText Like '%DSS25%' Then 'DSS25'
+       When QueryText Like '%DSS2%' Then 'DSS02'
+       When QueryText Like '%DSS3%' Then 'DSS03'
+       When QueryText Like '%DSS4%' Then 'DSS04'
+       When QueryText Like '%DSS5%' Then 'DSS05'
+       When QueryText Like '%DSS6%' Then 'DSS06'
+       When QueryText Like '%DSS7%' Then 'DSS07'
+       When QueryText Like '%DSS8%' Then 'DSS08'
+       When QueryText Like '%DSS9%' Then 'DSS09'
+       ELSE 'Other'
+    END) as  Query_Name
+     ,querytext 
+FROM PDCRINFO.MWD_Class_DBQLogTbl a
+LEFT OUTER JOIN  
+   (Select procid, 
+           queryid, 
+           logdate, 
+           substr(sqltextinfo, 1,200) as sqltextinfo 
+    FROM   PDCRINFO.MWD_Class_DBQLSQLTbl s 
+    WHERE  sqlrowno = 1 ) as s
+ON a.procid = s.procid
+   AND  a.queryid = s.queryid
+   AND  a.logdate  = s.logdate
+Where a.UserName = 'tactuser1'
+OR    a.UserName = 'tactuser2'
+OR    a.UserName = 'dssuser1'
+OR    a.UserName = 'dssuser2'
+ORDER by 7 desc,2,3
+QUALIFY RANK (QryRunTm) <=100
+;);
+
+Replace Macro PDCRINFO.MWD_Class_SuspQuerys_Rpt (topN int)
+as (
+/* This Macro list Poor Performing Queries (RANK(ImpactCPU)) */
+/* If you put in 50, you will get the worst 50.              */
+/*   Example:  exec  PDCRINFO.SuspQuerysDtRng_Rpt (100)      */
+
+SELECT  Rank(ImpactCPU) as CPURank  
+   ,UserName  
+   ,appid
+   ,clientid
+   ,StatementType
+   ,Query_Name
+   ,ImpactCPU
+   ,PJI
+   ,UII 
+   ,ParserCPU
+   ,SumCPU
+   ,SumIO  
+   ,CPUSkw 
+   ,IOSkw 
+   ,DefaultDatabase
+   ,SpoolUsage
+   ,StartTime
+   ,PrsDctnryTime
+   ,QryRespTime
+   ,DelayTime
+   ,NumOfActiveAmps
+   ,NumResultRows
+   ,Case When s.sqltextinfo is not null or s.sqltextinfo =  ' '
+    Then  s.SQLTextInfo||';'
+    Else  a.querytext||';'   End as QryText
+   , errortext
+FROM 
+(select a.UserName 
+      , a.ProcId 
+      , a.QueryId 
+      , appid 
+      , clientid
+      , (CAST(extract(hour From ((a.firststeptime - a.StartTime) HOUR(2) TO SECOND ) ) * 3600 + 
+              extract(minute From ((a.firststeptime - a.StartTime) HOUR(2) TO SECOND ) ) * 60 + 
+              extract(second From ((a.firststeptime - a.StartTime) HOUR(2) TO SECOND ) ) AS dec(7,2))) - zeroifnull(delaytime) as PrsDctnryTime
+      ,((firstresptime-firststeptime) day(4) to second) as QryRespTime
+      , NumofActiveAmps
+      , NumResultRows 
+      , a.ampcputime as SumCPU 
+      , a.TotalIOCount as SumIO
+      , Case when ampcputime < 1 or (ampcputimenorm /  (HashAmp()+1)) =0 then 0 
+            else maxampcputimenorm/(ampcputimenorm /  (HashAmp()+1))   End (dec(8,2)) as CPUSKW
+      , Case when ampcputime < 1 or (TotalIOCount /  (HashAmp()+1)) =0 then 0 
+            else maxampio/(TotalIOCount /  (HashAmp()+1))   End (dec(8,2)) as IOSKW
+      , Case when ampcputime < 1 or TotalIOCount = 0 then 0  else (a.ampcputime *1000)/a.TotalIOCount  end  as PJI
+      , Case when ampcputime < 1 or ampcputime = 0 then 0  else a.TotalIOCount/(a.ampcputime *1000) end  as UII
+      , a.maxampcputime * (hashamp()+1)  /*no. of Amps*/ as ImpactCPU
+      , a.Starttime 
+      ,(CASE 
+         When QueryText Like '%BAM01%' Then 'BAM01'
+         When QueryText Like '%BAM02%' Then 'BAM02'
+         When QueryText Like '%BAM03%' Then 'BAM03'
+         When QueryText Like '%BAM04%' Then 'BAM04'
+         When QueryText Like '%BAM05%' Then 'BAM05'
+         When QueryText Like '%Tact01%' Then 'Tact01'
+         When QueryText Like '%Tact02%' Then 'Tact02'
+         When QueryText Like '%Tact03%' Then 'Tact03'
+         When QueryText Like '%Tact04%' Then 'Tact04'
+         When QueryText Like '%Tact05%' Then 'Tact05'
+         When QueryText Like '%Tact06%' Then 'Tact06'
+         When QueryText Like '%Tact07%' Then 'Tact07'
+         When QueryText Like '%Tact08%' Then 'Tact08'
+         When QueryText Like '%Tact09%' Then 'Tact09'
+         When QueryText Like '%Tact10%' Then 'Tact10'
+         When QueryText Like '%Tact11%' Then 'Tact11'
+         When QueryText Like '%Tact12%' Then 'Tact12'
+         When QueryText Like '%DSS10%' Then 'DSS10'
+         When QueryText Like '%DSS11%' Then 'DSS11'
+         When QueryText Like '%DSS12%' Then 'DSS12'
+         When QueryText Like '%DSS13%' Then 'DSS13'
+         When QueryText Like '%DSS14%' Then 'DSS14'
+         When QueryText Like '%DSS15%' Then 'DSS15'
+         When QueryText Like '%DSS16%' Then 'DSS16'
+         When QueryText Like '%DSS17%' Then 'DSS17'
+         When QueryText Like '%DSS18%' Then 'DSS18'
+         When QueryText Like '%DSS19%' Then 'DSS19'
+         When QueryText Like '%DSS1%' Then 'DSS01'
+         When QueryText Like '%DSS20%' Then 'DSS20'
+         When QueryText Like '%DSS21%' Then 'DSS21'
+         When QueryText Like '%DSS22%' Then 'DSS22'
+         When QueryText Like '%DSS23%' Then 'DSS23'
+         When QueryText Like '%DSS24%' Then 'DSS24'
+         When QueryText Like '%DSS25%' Then 'DSS25'
+         When QueryText Like '%DSS2%' Then 'DSS02'
+         When QueryText Like '%DSS3%' Then 'DSS03'
+         When QueryText Like '%DSS4%' Then 'DSS04'
+         When QueryText Like '%DSS5%' Then 'DSS05'
+         When QueryText Like '%DSS6%' Then 'DSS06'
+         When QueryText Like '%DSS7%' Then 'DSS07'
+         When QueryText Like '%DSS8%' Then 'DSS08'
+         When QueryText Like '%DSS9%' Then 'DSS09'
+        ELSE 'Other'
+       END) as  Query_Name
+      , a.querytext 
+      , a.logdate 
+      , a.defaultdatabase 
+      , a.SpoolUsage 
+      , delaytime
+      , statementtype
+      , parsercputime as parsercpu
+      , errortext
+from PDCRINFO.MWD_Class_DBQLogTbl a
+WHERE (SumCPU > 1  /* smaller queries are often not Suspect Queries*/ 
+   and(   (CPUSkw > 1.25  or IOSkw > 1.25 )    
+           or UII > 6       /* UnNecessary IO Indicator - may offer an opportunity for Indexing */
+           or pji > 6       /* Could use a lower threshold (3) for Older Node systems  */
+                )   ) 
+   group by 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26   ) as a
+left outer join (Select Procid, Queryid, logdate, substr(sqltextinfo,1,15000) as sqltextinfo 
+                        from  PDCRINFO.MWD_Class_DBQLSQLTbl
+                        WHERE sqlrowno = 1) as s
+          on  s.ProcID    = a.ProcID
+        and  s.QueryID  = a.QueryID
+        and  s.logdate = a.logdate
+qualify Rank(ImpactCPU) <= :TOPN
+ORDER BY 1;
+
+Replace MACRO PDCRInfo.MWD_Class_QueryBucketsHist
+AS ( 
+--************************************************
+-- Description:  All Queries Organized by Response Time
+-- Sourcetables:  DBQL Log and SQL history
+-- Version :    2.1 
+--************************************************
+Lock Row for Access 
+ Select
+YY,MM, DD, HH
+, Accountname , username
+, SUM(B1_00_03) As "Run 0 - 0.3"
+, SUM(B2_03_05) As "Run 0.3 - 0.5"
+, SUM(B3_05_1) As "Run 0.5 - 1"
+, SUM(B4_1_5) As "Run 1 - 5"
+, SUM(B5_5_7) As "Run 5 - 7.5"
+, SUM(B6_7_10) As "Run 7.5 - 10"
+, SUM(B7_10_30) As "Run 10 - 30"
+, SUM(B8_30_60) As "Run 30 - 60"
+, SUM(B9_60_120) As "Run 60 - 120"
+, SUM(B10_120_300) As "Run 120 - 300"
+, SUM(B11_300_600) As "Run 300 - 600"
+, SUM(B12_600PLUS) As "Run 600+"
+
+From (
+Select
+extract(year From starttime) As YY
+,extract(month From starttime) As MM
+, extract(day From starttime) As DD
+, extract(hour From starttime) As HH
+, Case when UserType is  null then 'Other' else UserType end as AccountName  
+ , l.username
+, extract(day From FirstRespTime) * 86400 + extract(hour From FirstRespTime) * 3600 + extract(minute From FirstRespTime) *60 + extract(second From FirstRespTime) 
+         - extract(day From starttime) * 86400 - extract(hour From starttime) * 3600 - extract(minute From starttime) *60 - extract(second From starttime)  As RespTimeSec
+,  Case When resptimesec < 0.3 Then 1 Else 0  End As B1_00_03
+,  Case When 0.3 <= resptimesec  And resptimesec < 0.5 Then 1  Else 0 End As B2_03_05
+,  Case When 0.5 <= resptimesec  And resptimesec < 1 Then 1  Else 0 End As B3_05_1
+,  Case When 1 <= resptimesec  And resptimesec < 5 Then 1  Else 0 End As B4_1_5
+,  Case When 5 <= resptimesec  And resptimesec < 7.5 Then 1 Else 0 End As B5_5_7
+,  Case When 7.5 <= resptimesec  And resptimesec < 10 Then 1 Else 0 End As B6_7_10
+,  Case When 10 <= resptimesec  And resptimesec < 30 Then 1 Else 0 End As B7_10_30
+,  Case When 30 <= resptimesec  And resptimesec < 60 Then 1 Else 0 End As B8_30_60
+,  Case When 60 <= resptimesec  And resptimesec < 120 Then 1 Else 0 End As B9_60_120
+,  Case When 120 <= resptimesec  And resptimesec < 300 Then 1 Else 0 End As B10_120_300
+,  Case When 300 <= resptimesec  And resptimesec < 600 Then 1 Else 0 End As B11_300_600
+,  Case When 600 <= resptimesec Then 1 Else 0 End As B12_600PLUS
+
+ From PDCRInfo.MWD_Class_DBQLogTbl l
+     Left Outer Join PDCRInfo.userinfo u 
+        On l.username = u.username  /* v2r5x version - DHG replace Account String Expansion with Userinfo*/
+Where l.username = 'TactUser1'
+OR l.username = 'TactUser2'
+OR l.username = 'DSSUser1'
+OR l.username = 'DSSUser2'
+
+) a
+Group By 1,2,3,4,5,6
+ORDER BY UserName, YY,MM,DD,HH;
+);
+
+REPLACE MACRO PDCRInfo.MWD_Class_AllQueriesHist
+AS ( 
+--************************************************
+-- Description:  All Queries by Workload Name
+-- Sourcetables:  DBQL Log and SQL history
+-- Version :    3.1 for Teradata 13 
+-- Modified the Join clause 2/2/2010
+--************************************************
+LOCK ROW FOR ACCESS 
+
+SELECT 
+    RANK(ImpactCPU) AS CPURank  
+   ,UserName  
+   ,DefaultDatabase
+   ,QueryBand
+   ,StatementType
+   ,CacheFlag
+   ,SpoolUsage 
+   ,StartTime
+   ,((firstresptime-firststeptime) DAY(4) TO Second) as QryRespTime
+   
+   ,NumOfActiveAmps
+   ,NumResultRows
+   ,ParserCPUTime AS ParserCPU 
+   ,AmpCpuTime AS SumCPU 
+   ,TotalIOCount AS SumIO
+   ,CASE WHEN (AmpCpuTimeNorm/(HASHAMP()+1)) =0 THEN 0 ELSE MaxAmpCpuTimeNorm/(AmpCpuTimeNorm /(HASHAMP()+1))
+    END (DEC(8,2)) AS CPUSkw
+   ,CASE WHEN (TotalIOCount/(HASHAMP()+1)) =0 THEN 0 ELSE Maxampio/(TotalIOCount/(HASHAMP()+1))  
+    END (DEC(8,2))AS IOSkw
+   ,CASE WHEN TotalIOCount = 0 THEN 0 ELSE (AmpCpuTime *1000)/TotalIOCount   
+    END (DEC(8,2)) AS PJI
+   ,CASE WHEN AmpCpuTime = 0 THEN 0 ELSE TotalIOCount /(AmpCpuTime *1000)
+    END (DEC(8,2)) AS UII
+   ,MaxAmpCpuTime * (HASHAMP()+1)  /*no. of Amps*/ AS ImpactCPU
+   ,((FirstRespTime - StartTime)  DAY(4) TO SECOND) AS QryRunTm 
+   ,(EXTRACT(DAY FROM FirstRespTime) * 86400 + 
+     EXTRACT(HOUR FROM FirstRespTime) * 3600 + 
+     EXTRACT(MINUTE FROM FirstRespTime) *60 + 
+     EXTRACT(SECOND FROM FirstRespTime) - 
+     EXTRACT(DAY FROM starttime) * 86400 - 
+     EXTRACT(HOUR FROM starttime) * 3600 - 
+     EXTRACT(MINUTE FROM starttime) *60 - 
+     EXTRACT(SECOND FROM starttime) )  AS QryClockRunTm
+   ,(CASE 
+      WHEN QueryText LIKE '%BAM01%' THEN 'BAM01'
+      WHEN QueryText LIKE '%BAM02%' THEN 'BAM02'
+      WHEN QueryText LIKE '%BAM03%' THEN 'BAM03'
+      WHEN QueryText LIKE '%BAM04%' THEN 'BAM04'
+      WHEN QueryText LIKE '%BAM05%' THEN 'BAM05'
+      WHEN QueryText LIKE '%Tact01%' THEN 'Tact01'
+      WHEN QueryText LIKE '%Tact02%' THEN 'Tact02'
+      WHEN QueryText LIKE '%Tact03%' THEN 'Tact03'
+      WHEN QueryText LIKE '%Tact04%' THEN 'Tact04'
+      WHEN QueryText LIKE '%Tact05%' THEN 'Tact05'
+      WHEN QueryText LIKE '%Tact06%' THEN 'Tact06'
+      WHEN QueryText LIKE '%Tact07%' THEN 'Tact07'
+      WHEN QueryText LIKE '%Tact08%' THEN 'Tact08'
+      WHEN QueryText LIKE '%Tact09%' THEN 'Tact09'
+      WHEN QueryText LIKE '%Tact10%' THEN 'Tact10'
+      WHEN QueryText LIKE '%Tact11%' THEN 'Tact11'
+     WHEN QueryText LIKE '%Tact12%' THEN 'Tact12'
+      WHEN QueryText LIKE '%DSS10%' THEN 'DSS10'
+      WHEN QueryText LIKE '%DSS11%' THEN 'DSS11'
+      WHEN QueryText LIKE '%DSS12%' THEN 'DSS12'
+      WHEN QueryText LIKE '%DSS13%' THEN 'DSS13'
+      WHEN QueryText LIKE '%DSS14%' THEN 'DSS14'
+      WHEN QueryText LIKE '%DSS15%' THEN 'DSS15'
+      WHEN QueryText LIKE '%DSS16%' THEN 'DSS16'
+      WHEN QueryText LIKE '%DSS17%' THEN 'DSS17'
+      WHEN QueryText LIKE '%DSS18%' THEN 'DSS18'
+      WHEN QueryText LIKE '%DSS19%' THEN 'DSS19'
+      WHEN QueryText LIKE '%DSS1%' THEN 'DSS01'
+      WHEN QueryText LIKE '%DSS20%' THEN 'DSS20'
+      WHEN QueryText LIKE '%DSS21%' THEN 'DSS21'
+      WHEN QueryText LIKE '%DSS22%' THEN 'DSS22'
+      WHEN QueryText LIKE '%DSS23%' THEN 'DSS23'
+      WHEN QueryText LIKE '%DSS24%' THEN 'DSS24'
+      WHEN QueryText LIKE '%DSS25%' THEN 'DSS25'
+      WHEN QueryText LIKE '%DSS2%' THEN 'DSS02'
+      WHEN QueryText LIKE '%DSS3%' THEN 'DSS03'
+      WHEN QueryText LIKE '%DSS4%' THEN 'DSS04'
+      WHEN QueryText LIKE '%DSS5%' THEN 'DSS05'
+      WHEN QueryText LIKE '%DSS6%' THEN 'DSS06'
+      WHEN QueryText LIKE '%DSS7%' THEN 'DSS07'
+      WHEN QueryText LIKE '%DSS8%' THEN 'DSS08'
+      WHEN QueryText LIKE '%DSS9%' THEN 'DSS09'
+      ELSE 'Other'
+    END) AS  Query_Name
+   ,querytext 
+   ,queryband
+   ,cacheflag
+   ,s.SqlTextInfo
+   ,s.SqlRowNo
+
+FROM PDCRINFO.MWD_Class_DBQLogTbl lg
+
+LEFT OUTER JOIN PDCRInfo.MWD_Class_DBQLSQLTbl s
+ON lg.procid = s.procid
+AND lg.queryid = s.queryid
+
+
+WHERE lg.UserName = 'tactuser1'
+OR lg.UserName = 'tactuser2'
+OR lg.UserName = 'dssuser1'
+OR lg.UserName = 'dssuser2'
+
+ORDER BY UserName;);
+
+
+
+REPLACE MACRO PDCRHIGA.MWD_Class_ResPma
+( FROMDATE (DATE, DEFAULT DATE)
+, TODATE (DATE, DEFAULT DATE)
+, FROMTIME (FLOAT, DEFAULT 0, FORMAT'99:99:99')
+, TOTIME (FLOAT, DEFAULT 999999, FORMAT'99:99:99') )
+
+AS (
+  ECHO '.SET DEFAULTS ';
+  ECHO '.SET HEADING "&DATE||ResPma Node Summary ||Page&PAGE"';
+  ECHO '.SET FORMAT ON';
+  ECHO '.SET SEPARATOR 1';
+  ECHO '.SET WIDTH 328';
+  ECHO '.SET PAGELENGTH 32000';
+   
+SELECT  
+     TheDate  (FORMAT 'YYYY/MM/DD', TITLE '// // Date')
+   , TheTime  (FORMAT '99:99:99', TITLE '// // Time')
+
+/* PERCENT OF TIME THE CPUS WERE BUSY DOING WORK */
+   , SUM(CPUBUSY) * 100 / SUM(CentiSecs) 
+      (FORMAT 'ZZ9', NAMED AvgCpubusy, TITLE 'Avg//CPU//bsy')
+
+/* Delta of max cpu and avg cpu */
+   , (MAX(CPUBUSY) * 100 / AVG(CentiSecs))
+      (FORMAT 'ZZ9', NAMED MaxCPUBusy, TITLE 'Max//CPU//Busy')
+
+/* PERCENT OF TIME THE CPUS WERE Waiting for I/O */
+   , SUM(CPUIoWait) * 100  / SUM(CentiSecs)
+      (FORMAT 'ZZ9', TITLE 'I/O//Wait// %')
+
+/* OS CPU usage as PerCent of Total CPU usage */
+   , SUM(CPUOpSys) * 100 / NULLIFZERO(SUM(CPUBusy)) 
+   (FORMAT 'ZZ9', TITLE 'OS//%//CPU')
+    
+/* Logical Reads NOTE-ONLY LOGICAL FILEPRES ARE DOUBLE COUNTED, NOT PHYSICAL */
+   , SUM(FileAcqs) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZZZZ9',TITLE 'Total//LogBlk//RdsSec')
+   , SUM(FileAcqs-FilePres) * 100 /SUM(CentiSecs)
+      (FORMAT 'ZZZZZZZZZ9',TITLE 'Logical//AcqOnly//RdsSec')
+   , SUM(FilePres) * 100 / SUM(CentiSecs) 
+      (FORMAT 'ZZZZZZZZZ9',TITLE 'Logical//PreOnly//RdsSec')
+
+
+/* Cache Hit ratio - (100% - Physical Reads / Logical Reads)  */
+   , (1- SUM(FileAcqReads + FilePreReads) / NULLIFZERO(SUM(FileAcqs))) * 100
+   (FORMAT 'ZZZZ9', TITLE 'Cache//Hit//Rate%')
+
+/* Logical Reads MB/sec */
+   , SUM(FileAcqKB) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZZZ9', TITLE 'Total//LogRd//KBSec')  
+   , SUM(FileAcqKB - FilePreKB) * 100 / SUM(CentiSecs)
+              (FORMAT 'ZZZZZZZZ9', TITLE 'Logical//AcqOnly//KBSec')  
+   , SUM(FilePreKB) * 100  / SUM(CentiSecs)
+   (FORMAT 'ZZZZZZZZ9', TITLE 'Logical//PreOnly//KBSec')  
+
+/* Physical Data Base Positioning Reads (Acqs ), Pre-Reads and Total reads  */
+   , SUM(FileAcqReads + FilePreReads) * 100 / SUM(CentiSecs)  
+    (FORMAT 'ZZZZZZ9', TITLE 'Total//Physical//RdsSec')
+   , SUM(FileAcqReads ) * 100 / SUM(CentiSecs)
+   (FORMAT 'ZZZZZZ9', TITLE 'Physical//AcqOnly//RdsSec')
+   , SUM(FilePreReads) * 100 / SUM(CentiSecs)
+   (FORMAT 'ZZZZZZ9', TITLE 'Physical//PreOnly//RdsSec')
+
+/* Physical Read MBytes / sec */
+   , SUM(FileAcqReadKB + FilePreReadKB ) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZ9', TITLE 'Total//PhysRd//KBSec')
+   , SUM(FileAcqReadKB ) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZ9', TITLE 'Physical//AcqOnly//RdKBSec')
+   , SUM(FilePreReadKB ) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZ9', TITLE 'Physical//PreOnly//RdKBSec')
+
+/* Total NUMBER OF LOGICAL DEVICE WRITES */
+   , SUM(FileWrites) * 100 / SUM(CentiSecs)
+   (FORMAT 'ZZZZZZ9', TITLE 'DB//Wrts//Sec')
+
+/* Total MBytes for Disk WRITE */
+   , SUM(FileWriteKB) * 100 / SUM(CentiSecs)
+   (FORMAT 'ZZZZZ9', TITLE 'Disk//WrKB//Sec')
+  
+/* Total NUMBER OF Page or Swap IOs */
+   , SUM(MemTextPageReads) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZZZ9', TITLE 'Text//PgRds//Sec')
+   , SUM(MemCtxtPageReads) * 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZ9',   TITLE 'Ctxt//PgRds//Sec')
+   , SUM(MemCtxtPageWrites)* 100 / SUM(CentiSecs)
+      (FORMAT 'ZZZZZZ9',   TITLE 'Ctxt//PgWrts//Sec')
+
+/* Average Free Memory Available */
+   , AVG(MemFreeKB / 1024) (FORMAT 'ZZZZ9', TITLE 'Avg MB//Mem//Free')
+
+/* Minimum Free Memory Available */
+   , MIN(MemFreeKB / 1024) (FORMAT 'ZZZZ9', TITLE 'Min MB//Mem//Free')
+
+/* TOT NET MERGE Writes and WriteKB */
+   , SUM(NetMrgWrites)  (FORMAT 'ZZZZZZZZ9', TITLE 'Total//Merg//Wrts')
+   , SUM(NetMrgWriteKB) /1024 (FORMAT 'ZZZZZZ9',   TITLE 'Total//Merg//WrtMB')
+
+
+/* TOT POINT-TO-POINT NET READS & Read MB  */
+   , SUM(NetMsgPtpReads) (FORMAT 'ZZZZZZZZZ9', TITLE 'Total//PtP//Rds')
+   , SUM(NetMsgPtpReadKB) / 1024
+    (FORMAT 'ZZZZZZZZ9',  TITLE 'Total//PtP//RdMB')
+
+/* TOT MULTICAST (BROADCAST) NET I/O */
+   , SUM(NetMsgBrdReads) (FORMAT 'ZZZZZZZZZ9', TITLE 'Total//Brd// Rds')
+   , SUM(NetMsgBrdWrites) (FORMAT 'ZZZZZZZ9',   TITLE 'Total//Brd//Wrts')
+   , SUM(NetMsgBrdReadKB)  (FORMAT 'ZZZZZZZ9',   TITLE 'Total//Brd//RdKB')
+   , SUM(NetMsgBrdWriteKB) (FORMAT 'ZZZZZZ9',    TITLE 'Total//Brd//WrtKB')
+
+/* Total Ptp & Broadcast Reads */
+   , SUM(NetMsgPtpReads + NetMsgBrdReads)
+    (FORMAT 'ZZZZZZZZZ9', TITLE 'Total//PtP+Brd//Reads')
+
+/* Total number GBytes allocated for increased non-shared memory by Vprocs */
+/*   , SUM(MemVprAllocKB) / (1024**2)
+    (Format 'ZZZZZ9', Title 'Total// VPR//GBAloc')
+*/
+
+/* Total Memory Size */           
+   , AVG(MemSize / (1024.0)) (FORMAT 'ZZ9.9', TITLE 'Mem//Size//GB')
+
+   , COUNT(DISTINCT(nodeid)) (FORMAT 'zzz9')  (TITLE '//  #//Node')
+   , NCPUs   (FORMAT 'zz9',    TITLE 'CPUs//per//Node')
+
+/* Number of AMPs in node - Different Number in Co-existence systems */
+   , vproc1   (FORMAT 'ZZZ9', TITLE 'AMPs//Per//Node')
+   , NodeType   (FORMAT 'XXXXX', TITLE ' Node//Model// Type')
+
+    
+   FROM PDCRHIGA.MWD_Class_ResSpmaView
+
+   WHERE ( ( THEDATE = :FROMDATE AND THETIME >= :FROMTIME ) OR
+           ( THEDATE > :FROMDATE ) )
+     AND
+         ( ( THEDATE = :TODATE   AND THETIME <= :TOTIME   ) OR
+           ( THEDATE < :TODATE ) )
+
+   GROUP BY NCPUs, VPROC1, NodeType, THEDATE, THETIME
+   ORDER BY NCPUs, VPROC1, NodeType, THEDATE, THETIME;);
+
+REPLACE VIEW PDCRHiga.MWD_Class_ResUsageSawt AS 
+ LOCKING ROW FOR ACCESS 
+SELECT 
+ TheDate as LogDate
+,NodeID
+,TheTime as LogTime
+,GmtTime
+,VprId as VPROC
+,NodeType
+,CentiSecs
+,Secs
+,NominalSecs
+,SummaryFlag
+,Reserved
+,Active
+,MailBoxDepth
+,FlowControlled as InFlowControl
+,FlowCtlCnt
+,WorkTypeInuse00  AWTWorkNew
+,WorkTypeInuse01 as AWTWorkOne
+,AWTWorkNew+AWTWorkOne as AWT_Total
+,WorkTypeInuse02 as AWTWorkTwo
+,WorkTypeInuse03 as AWTWorkThree
+,WorkTypeInuse04
+,WorkTypeInuse05
+,WorkTypeInuse06
+,WorkTypeInuse07
+,WorkTypeInuse08 as AWTWorkExp
+,WorkTypeInuse09
+,WorkTypeInuse10
+,WorkTypeInuse11
+,WorkTypeInuse12 as AWTWorkAbort
+,WorkTypeInuse13 as AWTWorkSpawn
+,WorkTypeInuse14 as AWTWorkNorm
+,WorkTypeInuse15 as AWTWorkCtl
+,WorkTypeMax00  
+,WorkTypeMax01 
+,WorkTypeMax02  
+,WorkTypeMax03 
+,WorkTypeMax04
+,WorkTypeMax05
+,WorkTypeMax06
+,WorkTypeMax07
+,WorkTypeMax08 
+,WorkTypeMax09
+,WorkTypeMax10
+,WorkTypeMax11
+,WorkTypeMax12 
+,WorkTypeMax13 
+,WorkTypeMax14 
+,WorkTypeMax15 
+,InuseMax
+
+From PDCRDATA.ADWLab_ResUsageSawt_Hst
+WHERE
+     Run_Type = 'MWD_Class';
+
+

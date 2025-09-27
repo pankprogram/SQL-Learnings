@@ -1,0 +1,183 @@
+Top 10 Suspected queries 
+-------------------------------
+EXEC PDCRINFO.SuspQuerysDtRng_Rpt   ('2012-10-08','2012-10-14' ,20 ); (assumed period: 2nd July to 8th July, Monday through Sunday of the week)
+
+
+Id Sharing
+------------------
+SELECT X.Logdate , x.TDId , x.UserName , x.BBYID , x.AppID , y.CommentString  
+FROM     dbc.users y , (  
+SELECT              a.logdate AS "Logdate" , a.username AS "TDID" , a.clientid AS "BBYID" , a.appid AS "AppID" , b.commentstring AS "Username"  
+FROM     dbc.users b , (  
+SELECT              DISTINCT logdate , username , clientid , appid  
+FROM     pdcrinfo.dbqlogtbl_hst  
+WHERE              username <> clientid   
+            AND       ( acctstring LIKE '%users'   
+            OR         acctstring LIKE '%meadhoc' )   
+            AND       Clientid NOT IN ( 'RASCUSER' , 'NETWORK' , 'BBY-S-QLIKVIEW' , 'TM1' )   
+            AND       username NOT IN ( 'rasc_fort_bch' )   
+            AND       logdate BETWEEN '2012-07-02'  
+            AND       '2012-07-08') a  
+WHERE              a.username = b.username   
+            AND       ( a.clientid NOT LIKE '%-%' )   
+            AND       ( a.clientid NOT LIKE '%\%' ) ) x  
+WHERE              x.bbyid = y.username ;  
+
+SELECT              a.logdate , a.username , a.clientid , a.appid , b.commentstring  
+FROM     dbc.users b , (  
+SELECT              DISTINCT logdate , username , clientid , appid  
+FROM     pdcrinfo.dbqlogtbl_hst  
+WHERE              username <> clientid   
+            AND       ( acctstring LIKE '%users'   
+            OR         acctstring LIKE '%meadhoc' )   
+            AND      Clientid NOT IN ( 'RASCUSER' , 'NETWORK' , 'BBY-S-QLIKVIEW' , 'TM1' )   
+            AND       username NOT IN ( 'rasc_fort_bch' )   
+            AND       logdate BETWEEN '2012-07-02'  
+            AND       '2012-07-08' ) a  
+WHERE              a.username = b.username   
+            AND       ( a.clientid NOT LIKE '%-%' )   
+            AND       ( a.clientid NOT LIKE '%\%' ) ;
+
+
+
+
+
+4. exec pdcrinfo.cpubygroupreport('2012-12-23', '2012-12-29'); 
+
+
+5. exec pdcrinfo.cputrendreport('2012-12-23', '2012-12-29');
+
+
+6. exec pdcrinfo.diskspacereport('2012-12-23', '2012-12-29');
+
+
+
+
+CPU and IO used by the users with response time
+--------------------------------------------------------
+SELECT logdate, username, SUM(ampcputime), SUM(totaliocount), COUNT(*) as Querycount,
+sum(Zeroifnull(CAST(extract(hour
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) * 3600 + extract(minute
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) * 60 + extract(second
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) AS INTEGER) ) ) as QryRespTime_sec,
+avg(Zeroifnull(CAST(extract(hour
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) * 3600 + extract(minute
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) * 60 + extract(second
+         From     ((firstresptime - firststepTime) HOUR(2) TO SECOND(2) ) ) AS INTEGER) ) ) as AVGQryRespTime_sec
+ FROM pdcrdata.dbqlogtbl_hst
+WHERE logdate between DATE -7 and date
+AND AcctStringHour > 11
+and username in ( 'RASC_FORT_BCH','RASC_WEB_PROD')
+GROUP BY 1,2
+ORDER BY 1,3 DESC;
+
+
+
+Modified AWT Query for FLOW Control check
+---------------------------------------
+
+SELECT
+TheDate    AS LogDate
+,EXTRACT(HOUR FROM thetime)
+,NodeID     
+,VprId      AS VPROC
+,CollectIntervals
+,Active
+,MailBoxDepth /NULLIFZERO(CollectIntervals)      AS MailBoxDepth       
+,FlowControlled                                  AS InFlowControl      
+,FlowCtlCnt                                      AS FlowCtlCnt         
+,InuseMax                                        AS InuseMax
+FROM PDCRINFO.ResUsageSAWT_HST
+WHERE thedate = DATE-1
+and EXTRACT(HOUR FROM thetime) between 08 and 18
+
+
+
+Total Disk Space
+----------------------------------------------
+Locking table DBC.DISKSPACE For Access
+SELECT 
+               SUM(MAXPERM)/(1024*1024*1024*1024)             AS "MAX_PERM (TB)",
+               SUM(CURRENTPERM)/(1024*1024*1024*1024)   AS "CURRENT_PERM (TB)",
+               (SUM(MAXPERM) - SUM(CURRENTPERM))/(1024*1024*1024*1024) AS "FREE_PERM (TB)",
+               (((SUM(MAXPERM) - SUM(CURRENTPERM)) * (100)) / 
+                   CASE 
+                    WHEN SUM(MAXPERM) = 0 THEN 1
+                    ELSE SUM(MAXPERM)
+                   END
+                 ) AS "FREE_SPACE %"
+ FROM DBC.DISKSPACE
+ ORDER BY 1;
+
+
+Space Usage by vproc (Data Distribution) 
+-----------------------------------------------------------------------------
+Locking table DBC.DISKSPACE For Access
+select 
+Vproc,
+----DatabaseName,
+sum(CurrentPerm)/1024/1024/1024 as Curr_perm_GB,
+sum(MaxPerm)/1024/1024/1024 as Max_perm_GB
+from dbc.diskspace
+----- WHERE DATABASENAME IN ('PRIMO_DB','PRIMO_STG','PO','PO_STG','$NETVAULT_CATALOG','dbcmngr','DBC')
+group by 1
+order by 1
+  
+
+
+To get the information about the Databases in the system
+----------------------------------------------------------------------------------------------
+select
+DatabaseName,
+CreatorName,
+OwnerName,
+SUM(PermSpace)/(1024*1024*1024)   AS "PermSpace (GB)",
+SUM(SpoolSpace)/(1024*1024*1024)   AS "SpoolSpace (GB)",
+SUM(TempSpace)/(1024*1024*1024)   AS "TempSpace (GB)",
+CommentString,
+DBKind
+from dbc.databases
+where databasename not in ('DBC','CRASHDUMPS','DBCMANAGER','SYSADMIN','SYSLIB','SYSTEMFE','SYSUDTLIB','SYS_CALENDAR',
+'TSWIZ','QCD','DBCMNGR')
+group by 1,2,3,7,8;
+
+
+To check for skew factor in the system
+------------------------------------------------------------------------------
+Lock Dbc.TableSize For Access 
+Lock Dbc.diskspace For Access 
+SELECT  b.databasename,
+TableName AS Table_Name,
+'T' AS "Type",SUM(CurrentPerm) /1024/1024 (Decimal(8,2)) AS CurrentPerm_MB,
+SUM(PeakPerm)/1024/1024  (Decimal(8,2)) AS PeakPerm_MB,
+(100 - (AVG(CurrentPerm)/MAX(CurrentPerm)*100)) (Decimal(5,2))  AS SkewFactor 
+FROM Dbc.TableSize b,
+( Select  databasename ,
+zeroifnull((Max(currentperm) - Avg(currentperm))/max(nullifzero(currentperm)) * 100)  As D_SKEW
+ From dbc.diskspace  
+Group By 1 Having D_SKEW >=10 ) a 
+WHERE b.DataBaseName=a.databasename 
+------and  b.DATABASENAME IN ('PRIMO_DB','PO')
+Group By 1,2 
+Having SkewFactor >=20 
+Order By  CurrentPerm_MB desc;
+
+
+
+
+To find the all kinds of space allocated to a user/database.
+---------------------------------------------------------------------
+
+SELECT  
+databasename,
+DBKind AS "Type",
+PermSpace/1024/1024/1024 AS Perm_GB,
+SpoolSpace/1024/1024/1024 AS Spool_GB,
+TempSpace/1024/1024/1024 AS Temp_GB,
+AccessCount,
+AccountName,
+CreatorName,
+CommentString 
+FROM    dbc.DatabasesV 
+WHERE   DataBaseName ='sysdba'
+

@@ -1,0 +1,95 @@
+lock row for access 
+
+Select  The_Date 
+      ,The_Hour
+       , trim(both from HHH) ||':'||trim(both from MMI) as The_Minute
+       , username
+       ,wdname
+       ,finalwdname
+       , Count(*) As Total_Queries   
+       ,sum(cpu_consumed) as Total_CPU
+       ,sum(IO_consumed) as Total_IO
+From     
+( 
+
+select  
+     queryid,
+     cast(starttime as date) as The_Date,    
+     extract(hour from starttime) as The_Hour,  
+     username,
+     wdname,
+     finalwdname,
+      a.ampcputime as CPU_Consumed,
+      a.totaliocount as IO_Consumed,
+       CAST((extract(hour from a.starttime))*3600 
+            + (extract(minute from a.starttime))*60 
+            + (extract(second from a.starttime) ) AS DEC(8,2)) as Startsecs 
+        ,CAST(extract(hour From a.FirstRespTime)*3600 
+            + extract(minute From a.FirstRespTime)*60 
+            + extract(second From a.FirstRespTime) AS DEC(8,2)) as Endsecs 
+from pdcrinfo.dbqlogtbl_hst a 
+where The_Date>=date-2
+and acctstringhour between 2 and 11
+group by 1,2,3,4,5,6,7,8,9,10
+having endsecs-startsecs >= 0 
+) m 
+, 
+  ( sel csum(1,1) as pos 
+        ,(pos - 1) * 60 as PIT 
+        ,(pit / 3600) (format '99') as HHH 
+        ,((pit mod 3600) / 60) (format '99') as MMI 
+    from sys_calendar.CALENDAR qualify csum(1,1) <= 1440 
+  ) x 
+Where m.startsecs <= x.PIT 
+And m.Endsecs > x.PIT 
+/*and RunHrMM >= '07:00'  */
+Group By 1,2,3,4,5,6
+
+union all
+
+--Concurrency Report
+
+Select  The_Date 
+      ,The_Hour
+       , trim(both from HHH) ||':'||trim(both from MMI) as The_Minute
+       , username
+       ,wdname
+       ,finalwdname
+       , Count(*) As Total_Queries   
+       ,sum(cpu_consumed) as Total_CPU
+       ,sum(IO_consumed) as Total_IO
+From     
+( 
+
+select  
+     queryid,
+     cast(starttime as date) as The_Date,    
+     extract(hour from starttime) as The_Hour,  
+     username,
+     wdname,
+     finalwdname,
+      a.ampcputime as CPU_Consumed,
+      a.totaliocount as IO_Consumed,
+       CAST((extract(hour from a.starttime))*3600 
+            + (extract(minute from a.starttime))*60 
+            + (extract(second from a.starttime) ) AS DEC(8,2)) as Startsecs 
+        ,CAST(extract(hour From a.FirstRespTime)*3600 
+            + extract(minute From a.FirstRespTime)*60 
+            + extract(second From a.FirstRespTime) AS DEC(8,2)) as Endsecs 
+from pdcrinfo.dbqlogtbl_dbc a 
+where The_Date=date
+and acctstringhour between 2 and 11
+group by 1,2,3,4,5,6,7,8,9,10
+having endsecs-startsecs >= 0 
+) m 
+, 
+  ( sel csum(1,1) as pos 
+        ,(pos - 1) * 60 as PIT 
+        ,(pit / 3600) (format '99') as HHH 
+        ,((pit mod 3600) / 60) (format '99') as MMI 
+    from sys_calendar.CALENDAR qualify csum(1,1) <= 1440 
+  ) x 
+Where m.startsecs <= x.PIT 
+And m.Endsecs > x.PIT 
+/*and RunHrMM >= '07:00'  */
+Group By 1,2,3,4,5,6

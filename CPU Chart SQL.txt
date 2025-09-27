@@ -1,0 +1,9 @@
+sel logdate,acctstringhour,username,sum(AMPCPUTIME),sum(totaliocount),count(*) QCNT
+from pdcrinfo.dbqlogtbl_hst where logdate>=date-2
+and acctstringhour between 2 and 11
+group by 1,2,3
+union all
+sel logdate,acctstringhour,username,sum(AMPCPUTIME),sum(totaliocount),count(*) QCNT
+from pdcrinfo.dbqlogtbl_dbc where logdate=date
+and acctstringhour between 2 and 11
+group by 1,2,3

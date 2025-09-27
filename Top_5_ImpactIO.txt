@@ -1,0 +1,59 @@
+--- Top 5  IO Skew 
+
+SELECT
+        RANK(IOImpact) AS IORank
+          ,a.Starttime
+        --CAST(a.CollectTimeStamp AS DATE) AS logdate
+        ,a.UserName
+
+        ,a.sessionid
+        ,a.QueryId
+        ,a.querytext
+        
+        ,a.MaxAmpCPUTime * (HASHAMP()+1)  /*no. of Amps*/ AS ImpactCPU
+        , a.AMPCPUTime AS SumCPU
+        
+        ,
+((firstresptime-firststeptime) DAY(4) TO SECOND) AS QryRespTime
+        
+         ,MaxAMPIO * (hashamp () + 1) IOImpact
+
+,a.TotalIOCount AS SumIO
+        ,
+        
+        CAST (100 - ((AmpCPUTime / (hashamp () + 1)) * 100 / NULLIFZERO (MaxAMPCPUTime)) AS INTEGER) CPUSkew
+     /*CASE WHEN AMPCPUTime < 1
+     OR(AMPCPUTime /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpCPUTime/(AMPCPUTime /  (HASHAMP()+1))
+     END(DEC(8,2)) AS CPUSKW */ 
+     
+        ,
+     
+      CAST (100 - ((TotalIOCount / (hashamp () + 1)) * 100 / NULLIFZERO (MaxAMPIO) ) AS INTEGER) IOSkew
+     
+     /*CASE WHEN AMPCPUTime < 1
+     OR(TotalIOCount /  (HASHAMP()+1)) =0 THEN 0
+              ELSE MaxAmpIO/(TotalIOCount /  (HASHAMP()+1))
+     END(DEC(8,2)) AS IOSKW */
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR TotalIOCount = 0 THEN 0
+     ELSE (a.AMPCPUTime *1000)/a.TotalIOCount END AS PJI
+        ,
+     CASE WHEN AMPCPUTime < 1
+     OR AMPCPUTime = 0 THEN 0
+     ELSE a.TotalIOCount/(a.AMPCPUTime *1000) END AS UII
+      --  ,a.acctstring
+
+--        ,a.defaultdatabase
+        ,a.SpoolUsage
+  --      ,a.Statementtype
+
+      
+FROM dbc.DBQLogTbl  a
+
+     
+WHERE 
+   extract( hour from collecttimestamp=7
+
+     QUALIFY IORank <= 5;
